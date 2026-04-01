@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BrightPlace</title>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@0.383.0/dist/umd/lucide.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: 'Nunito', sans-serif; background: #F5F0E8; color: #3D3530; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #EDE7D9; }
+    ::-webkit-scrollbar-thumb { background: #E3DBCA; border-radius: 3px; }
+    @keyframes confettiFall {
+      0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(540deg); opacity: 0; }
+    }
+    @keyframes fadeUp {
+      from { transform: translateY(8px); opacity: 0; }
+      to   { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes toastIn {
+      from { transform: translateX(-50%) translateY(-8px); opacity: 0; }
+      to   { transform: translateX(-50%) translateY(0); opacity: 1; }
+    }
+    .page { animation: fadeUp 0.22s ease; }
+    .nav-btn:hover { background: rgba(122,158,135,0.12) !important; color: #7A9E87 !important; }
+    .sb-btn:hover  { background: rgba(122,158,135,0.12) !important; color: #7A9E87 !important; }
+    .pri-btn:hover { background: #A8C4B0 !important; }
+    .del-btn:hover { color: #B5714A !important; }
+    .resource-card:hover { border-color: #A8C4B0 !important; }
+    .course-item:hover { color: #B5714A !important; }
+    .filter-btn:hover { color: #7A9E87 !important; border-color: #A8C4B0 !important; }
+    input::placeholder { color: #B0A89E; }
+    input { color-scheme: light; }
+    button { font-family: 'Nunito', sans-serif; }
+    [data-lucide] svg, i[data-lucide] { display: inline-block !important; vertical-align: middle; }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<div id="confetti-container" style="position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden;"></div>
+<div id="toast-container"></div>
+
+<script>
+// ─── DESIGN TOKENS ──────────────────────────────────────────
+const T = {
+  bg:       "#F5F0E8",
+  surface:  "#EDE7D9",
+  surface2: "#E3DBCA",
+  ink:      "#3D3530",
+  inkLight: "#7A6E66",
+  inkFaint: "#B0A89E",
+  sage:     "#7A9E87",
+  sageDim:  "#A8C4B0",
+  sageBg:   "rgba(122,158,135,0.12)",
+  terra:    "#B5714A",
+  terraDim: "#C9936E",
+  terraBg:  "rgba(181,113,74,0.10)",
+  line:     "rgba(61,53,48,0.09)",
+  lineMed:  "rgba(61,53,48,0.15)",
+};
+
+// ─── STATE ───────────────────────────────────────────────────
+const state = {
+  activeTab: "dashboard",
+  focusMode: false,
+  xp: 340,
+  coins: 120,
+  level: 4,
+  streak: 5,
+  showAddQuest: false,
+  newQuest: { title: "", difficulty: "easy", deadline: "" },
+  toast: null,
+  toastTimer: null,
+  quests: [
+    { id:1, title:"Complete PSYC 101 reading (Ch. 7)", difficulty:"medium", xp:50,  deadline:"Today 11pm", done:false },
+    { id:2, title:"Submit lab report draft",           difficulty:"hard",   xp:80,  deadline:"Tomorrow",   done:false },
+    { id:3, title:"Watch lecture recording (Week 8)",  difficulty:"easy",   xp:25,  deadline:"This week",  done:false },
+    { id:4, title:"Email Prof. about office hours",    difficulty:"easy",   xp:20,  deadline:"",           done:true  },
+  ],
+};
+
+const classes = [
+  { id:1, name:"PSYC 101 – Intro to Psychology", type:"in-person", location:"Arts Building, Rm 204",  time:"10:30", day:"Mon / Wed / Fri" },
+  { id:2, name:"CS 200 – Data Structures",       type:"online",    location:"",                       time:"13:00", day:"Tue / Thu"       },
+  { id:3, name:"MATH 150 – Calculus II",         type:"in-person", location:"Science Hall, Rm 118",   time:"15:30", day:"Mon / Wed"       },
+  { id:4, name:"ENGL 102 – Critical Writing",    type:"online",    location:"",                       time:"09:00", day:"Friday"          },
+];
+
+const rewards = [
+  { id:1, name:"1 hour gaming",       emoji:"🎮", cost:100 },
+  { id:2, name:"Netflix episode",     emoji:"📺", cost:60  },
+  { id:3, name:"Favourite snack",     emoji:"🍕", cost:40  },
+  { id:4, name:"30 min social media", emoji:"📱", cost:30  },
+  { id:5, name:"Guilt-free nap",      emoji:"😴", cost:50  },
+  { id:6, name:"Café treat",          emoji:"☕", cost:80  },
+];
+
+const resources = [
+  { id:1, title:"Pomodoro for ADHD Brains",    emoji:"🍅", category:"Study Tips",   desc:"A modified 15/5 method that works with hyperfocus, not against it." },
+  { id:2, title:"Lo-Fi Study Playlist",         emoji:"🎵", category:"Focus Music",  desc:"Two hours, no lyrics — keeps dopamine steady without distraction." },
+  { id:3, title:"Campus Quick Routes",          emoji:"🗺️", category:"Campus Guide", desc:"Fastest walking paths between buildings so you're never late again." },
+  { id:4, title:"Body Doubling Sessions",       emoji:"👥", category:"Study Tips",   desc:"Virtual co-working rooms open 24/7 for quiet accountability." },
+  { id:5, title:"Binaural Beats for Focus",     emoji:"🧠", category:"Focus Music",  desc:"40 Hz gamma waves — research-backed for attention support." },
+  { id:6, title:"Accessibility Services Guide", emoji:"🏛️", category:"Campus Guide", desc:"How to register and get academic accommodations on campus." },
+];
+
+const navItems = [
+  { id:"dashboard", icon:"layout-dashboard", label:"My Home"  },
+  { id:"quests",    icon:"target",           label:"Quests"   },
+  { id:"schedule",  icon:"calendar",         label:"Schedule" },
+  { id:"rewards",   icon:"gift",             label:"Rewards"  },
+  { id:"resources", icon:"book-open",        label:"Content"  },
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────
+function ic(name, size=14, color="currentColor") {
+  const kebab = name.replace(/([A-Z])/g, m => '-' + m.toLowerCase()).replace(/^-/, '');
+  return `<i data-lucide="${kebab}" style="width:${size}px;height:${size}px;display:inline-flex;stroke:${color};flex-shrink:0;"></i>`;
+}
+
+function countdown(timeStr) {
+  const now = new Date();
+  const [h, m] = timeStr.split(":").map(Number);
+  const target = new Date(); target.setHours(h, m, 0, 0);
+  if (target < now) target.setDate(target.getDate() + 1);
+  const diff = Math.max(0, Math.floor((target - now) / 1000));
+  const hh = Math.floor(diff/3600), mm = Math.floor((diff%3600)/60), ss = diff%60;
+  if (hh > 0) return `${hh}h ${mm}m`;
+  if (mm > 0) return `${mm}m ${ss}s`;
+  return `${ss}s`;
+}
+
+function greet() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function activeQuests()  { return state.quests.filter(q => !q.done); }
+function doneQuests()    { return state.quests.filter(q =>  q.done); }
+function maxXp()         { return state.level * 100 + 100; }
+
+function sectionLabel(text) {
+  return `<div style="font-size:10px;font-weight:800;color:${T.inkFaint};text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;">${text}</div>`;
+}
+
+function inputStyle(extra="") {
+  return `padding:10px 14px;border-radius:10px;border:1px solid ${T.lineMed};background:${T.bg};color:${T.ink};font-family:'Nunito',sans-serif;font-size:13px;outline:none;width:100%;${extra}`;
+}
+
+// ─── ACTIONS ─────────────────────────────────────────────────
+function showToast(msg) {
+  if (state.toastTimer) clearTimeout(state.toastTimer);
+  state.toast = msg;
+  const c = document.getElementById("toast-container");
+  c.innerHTML = `<div style="position:fixed;top:64px;left:50%;z-index:9000;background:${T.ink};color:${T.bg};padding:10px 18px;border-radius:10px;font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 20px rgba(61,53,48,0.18);white-space:nowrap;animation:toastIn 0.2s ease;transform:translateX(-50%);">${ic("CheckCircle2",14,T.sage)}<span>${msg}</span></div>`;
+  lucide.createIcons({ nodes: c.querySelectorAll("[data-lucide]") });
+  state.toastTimer = setTimeout(() => { c.innerHTML = ""; state.toast = null; }, 3000);
+}
+
+function fireConfetti() {
+  const container = document.getElementById("confetti-container");
+  const colors = [T.sage, T.sageDim, T.terra, T.terraDim, "#D4C5A9", "#C4B99A"];
+  let html = "";
+  for (let i = 0; i < 36; i++) {
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const size = 6 + Math.random() * 8;
+    const left = Math.random() * 100;
+    const dur = 1.4 + Math.random();
+    const delay = Math.random() * 0.5;
+    const radius = Math.random() > 0.5 ? "50%" : "2px";
+    html += `<div style="position:absolute;left:${left}%;top:-10px;width:${size}px;height:${size}px;background-color:${color};border-radius:${radius};animation:confettiFall ${dur}s ease-in forwards;animation-delay:${delay}s;"></div>`;
+  }
+  container.innerHTML = html;
+  setTimeout(() => { container.innerHTML = ""; }, 2400);
+}
+
+function completeQuest(id) {
+  const q = state.quests.find(q => q.id === id);
+  if (!q || q.done) return;
+  q.done = true;
+  state.xp += q.xp;
+  state.coins += Math.floor(q.xp / 2);
+  fireConfetti();
+  showToast(`Quest done! +${q.xp} XP · +${Math.floor(q.xp/2)} coins`);
+  render();
+}
+
+function deleteQuest(id) {
+  state.quests = state.quests.filter(q => q.id !== id);
+  render();
+}
+
+function addQuest() {
+  if (!state.newQuest.title.trim()) return;
+  const xpMap = { easy:20, medium:50, hard:80 };
+  state.quests.push({
+    id: Date.now(),
+    title: state.newQuest.title,
+    difficulty: state.newQuest.difficulty,
+    xp: xpMap[state.newQuest.difficulty],
+    deadline: state.newQuest.deadline,
+    done: false,
+  });
+  state.newQuest = { title:"", difficulty:"easy", deadline:"" };
+  state.showAddQuest = false;
+  showToast("Quest added to your board");
+  render();
+}
+
+function buyReward(id) {
+  const r = rewards.find(r => r.id === id);
+  if (!r || state.coins < r.cost) return;
+  state.coins -= r.cost;
+  showToast(`"${r.name}" unlocked — you earned it ${r.emoji}`);
+  render();
+}
+
+function setTab(tab) { state.activeTab = tab; render(); }
+function toggleFocus() { state.focusMode = !state.focusMode; render(); }
+function toggleAddQuest() { state.showAddQuest = !state.showAddQuest; render(); }
+function setDifficulty(d) { state.newQuest.difficulty = d; render(); }
+
+// ─── COMPONENT RENDERERS ─────────────────────────────────────
+function renderXPBar() {
+  const pct = Math.min((state.xp / maxXp()) * 100, 100);
+  return `
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span style="font-size:11px;font-weight:800;color:${T.terra};white-space:nowrap;">Lv.${state.level}</span>
+      <div style="flex:1;height:7px;background:${T.surface2};border-radius:999px;overflow:hidden;">
+        <div style="height:100%;border-radius:999px;background:${T.sage};width:${pct}%;transition:width 0.7s ease;"></div>
+      </div>
+      <span style="font-size:10px;color:${T.inkFaint};white-space:nowrap;">${state.xp}/${maxXp()}</span>
+    </div>`;
+}
+
+function renderClassCard(cls) {
+  const isOnline = cls.type === "online";
+  const reminderOffset = isOnline ? 5 : 30;
+  const cd = countdown(cls.time);
+  const now = new Date();
+  const [h, m] = cls.time.split(":").map(Number);
+  const target = new Date(); target.setHours(h, m, 0, 0);
+  const minsLeft = Math.max(0, Math.floor((target - now) / 60000));
+  const urgent = minsLeft <= reminderOffset;
+  return `
+    <div style="border-radius:14px;padding:16px;background:${T.surface};border:1px solid ${urgent ? T.terra : T.line};transition:border-color 0.3s;${urgent ? `outline:3px solid ${T.terraBg};` : ""}">
+      <div style="display:flex;align-items:start;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="padding:8px;border-radius:10px;background:${T.sageBg};flex-shrink:0;">
+            ${ic(isOnline ? "Wifi" : "MapPin", 15, T.sage)}
+          </div>
+          <div>
+            <div style="font-weight:700;color:${T.ink};font-size:13px;line-height:1.3;">${cls.name}</div>
+            <div style="font-size:11px;color:${T.inkLight};margin-top:3px;">${isOnline ? "Online class" : cls.location}</div>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:18px;font-weight:800;line-height:1;color:${urgent ? T.terra : T.sage};font-family:'Space Mono',monospace;">${cd}</div>
+          <div style="font-size:10px;color:${T.inkFaint};margin-top:2px;">${isOnline ? "log on in" : "leave in"}</div>
+        </div>
+      </div>
+      ${urgent ? `
+      <div style="margin-top:10px;padding:8px 12px;border-radius:10px;background:${T.terraBg};border:1px solid rgba(181,113,74,0.2);display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:${T.terra};">
+        ${ic("AlertCircle", 12)}
+        <span>${isOnline ? `Open Zoom in ~${reminderOffset} min` : `Leave now — ~${reminderOffset} min travel`}</span>
+        ${isOnline ? `<button style="margin-left:auto;display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:7px;border:none;background:${T.terra};color:#fff;cursor:pointer;font-weight:800;font-size:11px;font-family:'Nunito',sans-serif;">${ic("Play",9)}Launch</button>` : ""}
+      </div>` : ""}
+      <div style="margin-top:10px;font-size:10px;color:${T.inkFaint};display:flex;align-items:center;gap:5px;">
+        ${ic("Calendar",10)}${cls.day} · ${cls.time}
+      </div>
+    </div>`;
+}
+
+function renderQuestCard(q) {
+  const diffLabel = { easy:"Low effort", medium:"Some effort", hard:"Deep work" };
+  const diffColor = { easy:T.sage, medium:T.terra, hard:T.ink };
+  return `
+    <div style="border-radius:12px;padding:14px 16px;background:${q.done ? T.surface2 : T.surface};border:1px solid ${T.line};opacity:${q.done ? 0.65 : 1};display:flex;align-items:start;gap:12px;transition:opacity 0.2s, background 0.2s;">
+      <button onclick="${q.done ? "" : `completeQuest(${q.id})`}" style="margin-top:2px;width:20px;height:20px;border-radius:50%;border:2px solid ${q.done ? T.sage : T.inkFaint};background:${q.done ? T.sage : "transparent"};display:flex;align-items:center;justify-content:center;cursor:${q.done ? "default" : "pointer"};flex-shrink:0;transition:all 0.2s;padding:0;">
+        ${q.done ? ic("Check",10,"#fff") : ""}
+      </button>
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:700;font-size:13px;line-height:1.35;color:${q.done ? T.inkFaint : T.ink};text-decoration:${q.done ? "line-through" : "none"};">${q.title}</div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:5px;flex-wrap:wrap;">
+          <span style="font-size:10px;font-weight:700;color:${diffColor[q.difficulty]};">${diffLabel[q.difficulty]}</span>
+          <span style="font-size:10px;color:${T.inkFaint};display:flex;align-items:center;gap:3px;">${ic("Coins",9)}${q.xp} XP</span>
+          ${q.deadline ? `<span style="font-size:10px;color:${T.inkFaint};display:flex;align-items:center;gap:3px;">${ic("Timer",9)}${q.deadline}</span>` : ""}
+        </div>
+      </div>
+      <button class="del-btn" onclick="deleteQuest(${q.id})" style="background:transparent;border:none;color:${T.inkFaint};cursor:pointer;padding:2px;line-height:0;flex-shrink:0;transition:color 0.15s;display:flex;">
+        ${ic("Trash2",13)}
+      </button>
+    </div>`;
+}
+
+function renderRewardCard(r) {
+  const canAfford = state.coins >= r.cost;
+  return `
+    <div style="border-radius:14px;padding:16px;background:${canAfford ? T.surface : T.surface2};border:1px solid ${canAfford ? T.lineMed : T.line};opacity:${canAfford ? 1 : 0.55};transition:all 0.2s;">
+      <div style="font-size:24px;margin-bottom:8px;">${r.emoji}</div>
+      <div style="font-weight:700;color:${T.ink};font-size:13px;margin-bottom:10px;line-height:1.3;">${r.name}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="color:${T.terra};font-weight:800;font-size:12px;display:flex;align-items:center;gap:4px;">${ic("Coins",10)}${r.cost}</span>
+        <button onclick="${canAfford ? `buyReward(${r.id})` : ""}" ${!canAfford ? "disabled" : ""} style="padding:5px 12px;border-radius:8px;border:none;cursor:${canAfford ? "pointer" : "not-allowed"};background:${canAfford ? T.sage : T.surface2};color:${canAfford ? "#fff" : T.inkFaint};font-weight:800;font-size:11px;font-family:'Nunito',sans-serif;transition:all 0.15s;">
+          ${canAfford ? "Redeem" : "Locked"}
+        </button>
+      </div>
+    </div>`;
+}
+
+function renderResourceCard(item) {
+  return `
+    <div class="resource-card" style="border-radius:14px;padding:16px;background:${T.surface};border:1px solid ${T.line};cursor:pointer;transition:border-color 0.2s;">
+      <div style="font-size:20px;margin-bottom:8px;">${item.emoji}</div>
+      <div style="font-weight:700;color:${T.ink};font-size:13px;margin-bottom:4px;">${item.title}</div>
+      <div style="font-size:11px;color:${T.inkLight};line-height:1.5;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${item.desc}</div>
+      <span style="font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;background:${T.sageBg};color:${T.sage};border:1px solid rgba(122,158,135,0.2);">${item.category}</span>
+    </div>`;
+}
+
+// ─── PAGE RENDERERS ──────────────────────────────────────────
+function renderDashboard() {
+  const aq = activeQuests(), dq = doneQuests();
+  return `
+    <div class="page" style="display:flex;flex-direction:column;gap:20px;max-width:840px;">
+      <!-- Welcome card -->
+      <div style="border-radius:16px;padding:22px 24px;background:${T.surface};border:1px solid ${T.line};display:flex;align-items:center;justify-content:space-between;gap:16px;">
+        <div>
+          <h1 style="font-size:20px;font-weight:600;font-family:'Lora',serif;color:${T.ink};margin:0;line-height:1.3;">${greet()}, Scholar ✨</h1>
+          <p style="color:${T.inkLight};margin-top:5px;font-size:13px;line-height:1.6;">
+            Welcome back to <strong style="color:${T.terra};">BrightPlace</strong> —
+            ${aq.length > 0 ? `you have ${aq.length} quest${aq.length > 1 ? "s" : ""} waiting.` : "your board is clear. Add something new."}
+          </p>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            ${[{label:`${state.streak} day streak 🔥`,c:T.terra},{label:`${dq.length} done`,c:T.sage},{label:`${state.coins} coins`,c:T.inkLight}].map(p =>
+              `<span style="font-size:11px;font-weight:700;color:${p.c};background:${T.surface2};padding:3px 10px;border-radius:999px;border:1px solid ${T.line};">${p.label}</span>`
+            ).join("")}
+          </div>
+        </div>
+        <div style="font-size:44px;flex-shrink:0;opacity:0.8;">🧠</div>
+      </div>
+
+      <!-- Stats -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+        ${[
+          {label:"Active quests", value:aq.length,       accent:T.terra},
+          {label:"Bright Coins",  value:state.coins,     accent:T.terra},
+          {label:"Day streak",    value:state.streak,    accent:T.sage},
+          {label:"Quests done",   value:dq.length,       accent:T.sage},
+        ].map(s => `
+          <div style="border-radius:12px;padding:16px;text-align:center;background:${T.surface};border:1px solid ${T.line};">
+            <div style="font-size:26px;font-weight:800;color:${s.accent};line-height:1;font-family:'Space Mono',monospace;">${s.value}</div>
+            <div style="font-size:11px;color:${T.inkFaint};font-weight:600;margin-top:5px;">${s.label}</div>
+          </div>`).join("")}
+      </div>
+
+      <!-- Today's classes -->
+      ${!state.focusMode ? `
+      <div>
+        ${sectionLabel("Today's classes")}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:10px;">
+          ${classes.slice(0,2).map(cls => renderClassCard(cls)).join("")}
+        </div>
+      </div>` : ""}
+
+      <!-- Quests preview -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          ${sectionLabel("Active quests")}
+          <button onclick="setTab('quests')" style="display:flex;align-items:center;gap:4px;background:transparent;border:none;color:${T.terra};cursor:pointer;font-weight:700;font-size:12px;font-family:'Nunito',sans-serif;margin-bottom:10px;">
+            See all ${ic("ChevronRight",13)}
+          </button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${aq.slice(0,3).map(q => renderQuestCard(q)).join("")}
+          ${aq.length === 0 ? `<div style="text-align:center;padding:26px;color:${T.inkFaint};background:${T.surface};border-radius:12px;border:1px dashed ${T.lineMed};font-size:13px;">All clear — add a quest from the Quest Board</div>` : ""}
+        </div>
+      </div>
+
+      <!-- ADHD tip -->
+      ${!state.focusMode ? `
+      <div style="border-radius:14px;padding:16px 18px;background:${T.surface};border:1px solid ${T.line};display:flex;align-items:start;gap:12px;">
+        <div style="width:32px;height:32px;border-radius:10px;flex-shrink:0;background:${T.sageBg};display:flex;align-items:center;justify-content:center;margin-top:1px;">
+          ${ic("Brain",16,T.sage)}
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:800;color:${T.sage};text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;">ADHD tip</div>
+          <div style="font-size:13px;color:${T.inkLight};line-height:1.65;">
+            The hardest part is starting. Set a 2-minute timer and just <em>open</em> the assignment — the rest usually follows on its own.
+          </div>
+        </div>
+      </div>` : ""}
+    </div>`;
+}
+
+function renderQuests() {
+  const aq = activeQuests(), dq = doneQuests();
+  return `
+    <div class="page" style="display:flex;flex-direction:column;gap:18px;max-width:660px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h1 style="font-size:20px;font-weight:600;font-family:'Lora',serif;color:${T.ink};margin:0;">Quest Board</h1>
+          <p style="color:${T.inkFaint};font-size:12px;margin-top:3px;">Because "to-do list" doesn't spark joy</p>
+        </div>
+        <button class="pri-btn" onclick="toggleAddQuest()" style="display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:none;background:${T.sage};color:#fff;cursor:pointer;font-weight:800;font-size:13px;transition:background 0.15s;">
+          ${ic("Plus",14)}New quest
+        </button>
+      </div>
+
+      ${state.showAddQuest ? `
+      <div class="page" style="border-radius:14px;padding:18px;background:${T.surface};border:1px solid ${T.lineMed};">
+        <div style="font-weight:800;color:${T.ink};margin-bottom:14px;font-size:14px;">New quest</div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="quest-title" value="${state.newQuest.title.replace(/"/g, '&quot;')}"
+            oninput="state.newQuest.title=this.value"
+            placeholder="Name it (e.g. 'Vanquish the essay dragon')"
+            style="${inputStyle()}"/>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${[{d:"easy",label:"Low effort"},{d:"medium",label:"Some effort"},{d:"hard",label:"Deep work"}].map(({d,label}) => {
+              const sel = state.newQuest.difficulty === d;
+              return `<button onclick="setDifficulty('${d}')" style="padding:7px 14px;border-radius:8px;border:1px solid ${sel ? T.sage : T.lineMed};background:${sel ? T.sageBg : "transparent"};color:${sel ? T.sage : T.inkLight};cursor:pointer;font-weight:700;font-size:12px;transition:all 0.15s;">${label}</button>`;
+            }).join("")}
+            <input id="quest-deadline" value="${state.newQuest.deadline.replace(/"/g, '&quot;')}"
+              oninput="state.newQuest.deadline=this.value"
+              placeholder="Due date (optional)"
+              style="${inputStyle("width:auto;flex:1;min-width:130px;")}"/>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="addQuest()" style="padding:9px 20px;border-radius:9px;border:none;background:${T.sage};color:#fff;cursor:pointer;font-weight:800;font-size:13px;">Add quest</button>
+            <button onclick="toggleAddQuest()" style="padding:9px 14px;border-radius:9px;border:1px solid ${T.lineMed};background:transparent;color:${T.inkLight};cursor:pointer;font-weight:700;font-size:13px;">Cancel</button>
+          </div>
+        </div>
+      </div>` : ""}
+
+      <div>
+        ${sectionLabel(`Active · ${aq.length}`)}
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${aq.map(q => renderQuestCard(q)).join("")}
+          ${aq.length === 0 ? `<div style="text-align:center;padding:32px;color:${T.inkFaint};background:${T.surface};border-radius:12px;border:1px dashed ${T.lineMed};font-size:13px;">All quests complete — add another one</div>` : ""}
+        </div>
+      </div>
+
+      ${dq.length > 0 ? `
+      <div>
+        ${sectionLabel(`Completed · ${dq.length}`)}
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${dq.map(q => renderQuestCard(q)).join("")}
+        </div>
+      </div>` : ""}
+    </div>`;
+}
+
+function renderSchedule() {
+  return `
+    <div class="page" style="display:flex;flex-direction:column;gap:18px;max-width:800px;">
+      <div>
+        <h1 style="font-size:20px;font-weight:600;font-family:'Lora',serif;color:${T.ink};margin:0;">My Schedule</h1>
+        <p style="color:${T.inkFaint};font-size:12px;margin-top:3px;">30 min notice for in-person · 5 min for online — time blindness, handled.</p>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${[{icon:"MapPin",label:"In-person",i:0},{icon:"Wifi",label:"Online",i:1},{icon:"AlertCircle",label:"Urgent",i:2}].map(item => `
+          <div style="display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:${T.surface};border:1px solid ${T.lineMed};font-size:12px;font-weight:600;color:${item.i===2 ? T.terra : T.sage};">
+            ${ic(item.icon,11)}${item.label}
+          </div>`).join("")}
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:10px;">
+        ${classes.map(cls => renderClassCard(cls)).join("")}
+      </div>
+
+      <div style="border-radius:14px;padding:18px;background:${T.surface};border:1px solid ${T.line};">
+        <div style="font-weight:800;color:${T.ink};margin-bottom:12px;font-size:14px;display:flex;align-items:center;gap:7px;">
+          ${ic("Timer",14,T.sage)}Time blindness toolkit
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${[
+            {emoji:"🚶",label:"Arts Building",note:"8 min walk from dorms"},
+            {emoji:"🚌",label:"Science Hall",note:"14 min via Bus #12"},
+            {emoji:"💻",label:"Online classes",note:"Open Zoom 5 min early"},
+          ].map(item => `
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:${T.bg};">
+              <span style="font-size:17px;">${item.emoji}</span>
+              <div>
+                <div style="font-weight:700;color:${T.ink};font-size:13px;">${item.label}</div>
+                <div style="font-size:11px;color:${T.sage};margin-top:1px;">${item.note}</div>
+              </div>
+            </div>`).join("")}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderRewards() {
+  const dq = doneQuests();
+  return `
+    <div class="page" style="display:flex;flex-direction:column;gap:18px;max-width:720px;">
+      <div style="display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h1 style="font-size:20px;font-weight:600;font-family:'Lora',serif;color:${T.ink};margin:0;">Reward Store</h1>
+          <p style="color:${T.inkFaint};font-size:12px;margin-top:3px;">Spend what you've earned — dopamine loop, complete</p>
+        </div>
+        <div style="border-radius:12px;padding:11px 16px;background:${T.surface};border:1px solid ${T.lineMed};display:flex;align-items:center;gap:8px;">
+          ${ic("Coins",18,T.terra)}
+          <div>
+            <div style="font-size:20px;font-weight:800;color:${T.terra};line-height:1;font-family:'Space Mono',monospace;">${state.coins}</div>
+            <div style="font-size:10px;color:${T.inkFaint};font-weight:700;">Bright Coins</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="border-radius:14px;padding:16px 18px;background:${T.surface};border:1px solid ${T.line};">
+        <div style="font-weight:700;color:${T.ink};margin-bottom:6px;font-size:13px;">Complete 5 quests to unlock a bonus multiplier</div>
+        <div style="height:8px;background:${T.surface2};border-radius:999px;overflow:hidden;margin-bottom:6px;">
+          <div style="height:100%;border-radius:999px;background:${T.sage};width:${Math.min((dq.length/5)*100,100)}%;transition:width 0.6s ease;"></div>
+        </div>
+        <div style="font-size:11px;color:${T.sage};font-weight:700;">
+          ${dq.length}/5 quests done${dq.length >= 5 ? " · Multiplier active!" : ""}
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;">
+        ${rewards.map(r => renderRewardCard(r)).join("")}
+      </div>
+
+      <div style="text-align:center;padding:13px;background:${T.surface};border-radius:12px;border:1px dashed ${T.lineMed};font-size:12px;color:${T.inkFaint};">
+        The best rewards are personal — write your own and spend coins to unlock them
+      </div>
+    </div>`;
+}
+
+function renderResources() {
+  return `
+    <div class="page" style="display:flex;flex-direction:column;gap:18px;max-width:820px;">
+      <div>
+        <h1 style="font-size:20px;font-weight:600;font-family:'Lora',serif;color:${T.ink};margin:0;">Content Library</h1>
+        <p style="color:${T.inkFaint};font-size:12px;margin-top:3px;">Curated for ADHD brains — no wall of text, we promise</p>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${["All","Study Tips","Focus Music","Campus Guide"].map(cat => `
+          <button class="filter-btn" style="padding:6px 14px;border-radius:999px;border:1px solid ${T.lineMed};background:${T.surface};color:${T.inkLight};cursor:pointer;font-weight:700;font-size:12px;transition:all 0.15s;">${cat}</button>`).join("")}
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(192px,1fr));gap:10px;">
+        ${resources.map(r => renderResourceCard(r)).join("")}
+      </div>
+
+      <div style="border-radius:16px;padding:18px;background:${T.surface};border:1px solid ${T.line};">
+        <div style="font-weight:800;color:${T.ink};margin-bottom:14px;font-size:14px;display:flex;align-items:center;gap:7px;">
+          ${ic("Lightbulb",14,T.sage)}Quick ADHD wins
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:8px;">
+          ${[
+            "📱 Phone in another room while studying",
+            "🎧 Noise-cancelling headphones = focus zone",
+            "🍅 Set a 15-min timer — just start",
+            "🏃 5-min walk when your brain stalls",
+            "✍️ Write tasks on paper first, then here",
+            "🌡️ A slightly cool room helps focus",
+          ].map(tip => `
+            <div style="background:${T.bg};border-radius:10px;padding:9px 12px;font-size:12px;color:${T.inkLight};font-weight:600;line-height:1.5;border:1px solid ${T.line};">${tip}</div>`).join("")}
+        </div>
+      </div>
+    </div>`;
+}
+
+// ─── MAIN RENDER ─────────────────────────────────────────────
+function render() {
+  const aq = activeQuests();
+  const sidebarItems = [
+    { icon:"layout-dashboard", label:"My Home",    tab:"dashboard" },
+    { icon:"target",           label:"Quest Board",tab:"quests"    },
+    { icon:"calendar",         label:"Schedule",   tab:"schedule"  },
+    { icon:"gift",             label:"Rewards",    tab:"rewards"   },
+    { icon:"book-open",        label:"Content",    tab:"resources" },
+    { icon:"bar-chart-2",      label:"Progress",   tab:"dashboard" },
+    { icon:"bell",             label:"Alerts",     tab:"dashboard" },
+    { icon:"help-circle",      label:"Support",    tab:"resources" },
+  ];
+
+  const pageHTML = {
+    dashboard: renderDashboard,
+    quests:    renderQuests,
+    schedule:  renderSchedule,
+    rewards:   renderRewards,
+    resources: renderResources,
+  }[state.activeTab]?.() ?? "";
+
+  const activeNavItem = navItems.find(n => n.id === state.activeTab);
+
+  document.getElementById("app").innerHTML = `
+  <div style="display:flex;flex-direction:column;height:100vh;overflow:hidden;">
+
+    <!-- HEADER -->
+    <header style="height:56px;flex-shrink:0;background:${T.surface};border-bottom:1px solid ${T.lineMed};display:flex;align-items:center;padding:0 18px;position:sticky;top:0;z-index:100;">
+
+      <!-- Wordmark -->
+      <div style="display:flex;align-items:center;gap:9px;margin-right:24px;flex-shrink:0;">
+        <div style="width:30px;height:30px;flex-shrink:0;background:${T.terra};clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);display:flex;align-items:center;justify-content:center;">
+          ${ic("Lightbulb",13,"#fff")}
+        </div>
+        <div>
+          <div style="font-size:17px;font-weight:600;font-family:'Lora',serif;line-height:1;color:${T.ink};letter-spacing:-0.2px;">
+            <span style="color:${T.terra};">Bright</span>Place
+          </div>
+          <div style="font-size:8px;font-weight:700;color:${T.inkFaint};letter-spacing:0.13em;text-transform:uppercase;margin-top:1px;">not your average LMS</div>
+        </div>
+      </div>
+
+      <!-- Nav -->
+      <nav style="display:flex;align-items:stretch;height:100%;flex:1;gap:1px;">
+        ${navItems.map(item => {
+          const active = state.activeTab === item.id;
+          return `
+            <button onclick="setTab('${item.id}')" class="nav-btn" style="display:flex;align-items:center;gap:6px;padding:0 13px;background:transparent;border:none;border-bottom:2px solid ${active ? T.terra : "transparent"};color:${active ? T.terra : T.inkLight};cursor:pointer;font-weight:700;font-size:13px;transition:all 0.15s;white-space:nowrap;position:relative;">
+              <i data-lucide="${item.icon}" style="width:14px;height:14px;display:inline-flex;flex-shrink:0;"></i>${item.label}
+              ${item.id === "quests" && aq.length > 0 ? `<span style="position:absolute;top:8px;right:4px;background:${T.terra};color:#fff;border-radius:999px;padding:1px 5px;font-size:9px;font-weight:900;">${aq.length}</span>` : ""}
+            </button>`;
+        }).join("")}
+      </nav>
+
+      <!-- Right controls -->
+      <div style="display:flex;align-items:center;gap:10px;margin-left:auto;flex-shrink:0;">
+        <button onclick="toggleFocus()" style="display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:8px;border:1px solid ${T.lineMed};background:transparent;color:${state.focusMode ? T.terra : T.inkLight};cursor:pointer;font-weight:700;font-size:12px;transition:all 0.15s;">
+          ${ic(state.focusMode ? "EyeOff" : "Eye", 12)}
+          ${state.focusMode ? "Exit Focus" : "Focus"}
+        </button>
+        <div style="display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;background:${T.terraBg};border:1px solid rgba(181,113,74,0.2);">
+          ${ic("Coins",12,T.terra)}
+          <span style="font-size:12px;font-weight:800;color:${T.terra};">${state.coins}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;padding:4px 10px 4px 4px;border-radius:999px;background:${T.surface2};border:1px solid ${T.lineMed};">
+          <div style="width:26px;height:26px;border-radius:50%;background:${T.sage};display:flex;align-items:center;justify-content:center;font-size:12px;">🧙</div>
+          <div style="line-height:1;">
+            <div style="font-size:11px;font-weight:800;color:${T.ink};">Lv.${state.level}</div>
+            <div style="font-size:9px;color:${T.inkFaint};">${state.streak} day streak 🔥</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- BREADCRUMB -->
+    ${!state.focusMode ? `
+    <div style="height:33px;flex-shrink:0;background:${T.bg};border-bottom:1px solid ${T.line};display:flex;align-items:center;justify-content:space-between;padding:0 22px;">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:${T.inkFaint};">
+        <span style="color:${T.terra};font-weight:700;">BrightPlace</span>
+        <span>›</span>
+        <span style="color:${T.inkLight};font-weight:600;">${activeNavItem?.label ?? ""}</span>
+      </div>
+      <div style="width:176px;">${renderXPBar()}</div>
+    </div>` : ""}
+
+    <!-- FOCUS BANNER -->
+    ${state.focusMode ? `
+    <div style="padding:7px 22px;flex-shrink:0;background:${T.terraBg};border-bottom:1px solid rgba(181,113,74,0.15);display:flex;align-items:center;justify-content:space-between;">
+      <span style="font-size:12px;font-weight:700;color:${T.terra};display:flex;align-items:center;gap:6px;">
+        ${ic("Eye",13)}Focus mode — extras hidden
+      </span>
+      <span style="font-size:11px;color:${T.terraDim};">BrightPlace is rooting for you 🧡</span>
+    </div>` : ""}
+
+    <!-- BODY -->
+    <div style="flex:1;display:flex;overflow:hidden;">
+
+      <!-- Sidebar -->
+      ${!state.focusMode ? `
+      <aside style="width:186px;flex-shrink:0;background:${T.surface};border-right:1px solid ${T.line};display:flex;flex-direction:column;padding:14px 8px;overflow-y:auto;">
+        ${sectionLabel("Course Tools")}
+        ${sidebarItems.map((item, i) => {
+          const isActive = state.activeTab === item.tab &&
+            ["My Home","Quest Board","Schedule","Rewards","Content"].includes(item.label);
+          return `
+            <button onclick="setTab('${item.tab}')" class="sb-btn" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;border:none;background:${isActive ? T.sageBg : "transparent"};color:${isActive ? T.sage : T.inkLight};cursor:pointer;font-weight:700;font-size:13px;text-align:left;width:100%;transition:all 0.15s;border-left:2px solid ${isActive ? T.sage : "transparent"};">
+              <i data-lucide="${item.icon}" style="width:13px;height:13px;display:inline-flex;flex-shrink:0;"></i>${item.label}
+            </button>`;
+        }).join("")}
+
+        <div style="margin-top:auto;padding-top:14px;border-top:1px solid ${T.line};">
+          ${sectionLabel("My Courses")}
+          ${["PSYC 101","CS 200","MATH 150","ENGL 102"].map(c => `
+            <div class="course-item" style="padding:6px 10px;font-size:12px;color:${T.inkLight};font-weight:600;cursor:pointer;border-radius:6px;transition:color 0.15s;">${c}</div>`).join("")}
+        </div>
+      </aside>` : ""}
+
+      <!-- Page -->
+      <main style="flex:1;padding:24px 28px;overflow-y:auto;background:${T.bg};">
+        ${pageHTML}
+      </main>
+    </div>
+
+    <!-- FOOTER -->
+    ${!state.focusMode ? `
+    <footer style="height:30px;flex-shrink:0;background:${T.surface};border-top:1px solid ${T.line};display:flex;align-items:center;padding:0 20px;gap:16px;">
+      <span style="font-size:10px;color:${T.inkFaint};font-weight:700;">© 2025 BrightPlace · Built for ADHD minds</span>
+      <span style="font-size:10px;color:${T.inkFaint};opacity:0.55;">Not affiliated with D2L · Just inspired by the chaos</span>
+      <span style="margin-left:auto;font-size:10px;color:${T.inkFaint};">Focus. Quest. Thrive.</span>
+    </footer>` : ""}
+  </div>`;
+
+  // Init icons
+  lucide.createIcons();
+}
+
+// ─── BOOT ─────────────────────────────────────────────────────
+render();
+
+// Re-render every second to update countdowns
+setInterval(render, 1000);
+</script>
+</body>
+</html>
